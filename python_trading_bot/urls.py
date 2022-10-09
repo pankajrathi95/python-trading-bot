@@ -15,10 +15,12 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from django.conf.urls.static import static
 
 from . import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/alert', views.alert, name='alert')
-]
+    path('api/alert', views.alert, name='alert'),
+    path('polls/', include('polls.urls'))
+] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
