@@ -49,4 +49,37 @@ class Order(models.Model):
     )
     
     def __str__(self):
-        return self.order_type
+        return f"ID: {str(self.id)}"
+
+
+class ApiAlert(models.Model):
+    close_price = models.DecimalField(
+        decimal_places=2,
+        max_digits=10
+    )
+    open_price = models.DecimalField(
+        decimal_places=2,
+        max_digits=10
+    )
+    high_price = models.DecimalField(
+        decimal_places=2,
+        max_digits=10
+    )
+    low_price = models.DecimalField(
+        decimal_places=2,
+        max_digits=10
+    )
+    current_price = models.DecimalField(
+        decimal_places=2,
+        max_digits=10
+    )
+    client_ip = models.TextField(
+        max_length=15
+    )
+    time = models.DateTimeField()
+    alert_type = models.TextField(
+        choices=[('LONG', 'Long'), ('SHORT', 'Short')]
+    )
+
+    def __str__(self):
+        return f"ID: {str(self.id)}"
