@@ -8,7 +8,7 @@ class OrderAdmin(admin.ModelAdmin):
 
 
 class ApiAlertAdmin(admin.ModelAdmin):
-    list_display = ("id", "open_price", "close_price", "high_price", "low_price", "current_price", "time", "client_ip")
+    list_display = ("id", "open_price", "close_price", "high_price", "low_price", "alert_type", "current_price", "time", "client_ip")
     
 admin.site.register(Order, OrderAdmin)
 admin.site.register(ApiAlert, ApiAlertAdmin)

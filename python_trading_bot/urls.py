@@ -21,6 +21,5 @@ from . import views, settings
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('api/alert', views.alert, name='alert'),
-    path('polls/', include('polls.urls'))
+    path('api/alert', views.alert, name='alert')
 ] + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

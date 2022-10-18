@@ -31,7 +31,6 @@ CSRF_TRUSTED_ORIGINS = ['https://pythonbotbypankaj.azurewebsites.net']
 # Application definition
 
 INSTALLED_APPS = [
-    'polls',
     'python_trading_bot',
     'django.contrib.admin',
     'django.contrib.auth',
@@ -76,9 +75,17 @@ WSGI_APPLICATION = 'python_trading_bot.wsgi.application'
 # https://docs.djangoproject.com/en/4.1/ref/settings/#databases
 
 DATABASES = {
+    # 'default': {
+    #     'ENGINE': 'django.db.backends.sqlite3',
+    #     'NAME': BASE_DIR / 'db.sqlite3',
+    # }
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': 'tradebot',
+        'USER': 'pankaj',
+        'PASSWORD': '%a637$2F0AHy',
+        'HOST': 'tradingbotbypankaj.postgres.database.azure.com',
+        'PORT': '5432',
     }
 }
 
