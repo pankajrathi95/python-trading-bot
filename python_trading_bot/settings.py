@@ -82,9 +82,9 @@ DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'tradebot',
-        'USER': 'pankaj',
-        'PASSWORD': '%a637$2F0AHy',
-        'HOST': 'tradingbotbypankaj.postgres.database.azure.com',
+        'USER': os.getenv("DB_USER"),
+        'PASSWORD': os.getenv("DB_PASS"),
+        'HOST': os.getenv("DB_SERVER"),
         'PORT': '5432',
     }
 }

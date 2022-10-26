@@ -1,0 +1,11 @@
+//Trading view Pine script for 21/55/200 EMA
+
+study(title="EMA 21/55/100", overlay=true)
+
+shortest = ema(close, 21)
+short = ema(close, 55)
+longer = ema(close, 100)
+
+plot(shortest, color = red, title = '21')
+plot(short, color = green, title = '55')
+plot(longer, color = yellow, title = '200')
