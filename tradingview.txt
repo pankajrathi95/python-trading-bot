@@ -9,3 +9,30 @@ longer = ema(close, 100)
 plot(shortest, color = red, title = '21')
 plot(short, color = green, title = '55')
 plot(longer, color = yellow, title = '200')
+
+
+/* 
+https://pythonbotbypankaj.azurewebsites.net/api/alert
+{
+    "close_price": {{close}},
+    "open_price": {{open}},
+    "high_price": {{high}},
+    "low_price": {{low}},
+    "time": "{{timenow}}",
+    "type": "SHORT"
+}
+{
+    "close_price": {{close}},
+    "open_price": {{open}},
+    "high_price": {{high}},
+    "low_price": {{low}},
+    "time": "{{timenow}}",
+    "type": "LONG"
+}
+
+
+archygupta22@gmail.com / Archy@1996
+*/
+
+
+
