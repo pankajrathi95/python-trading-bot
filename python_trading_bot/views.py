@@ -9,9 +9,6 @@ import json
 
 @csrf_exempt
 def alert(request):
-    data = {
-        "msg": "Not Supported"
-    }
     if (request.method == "POST"):
         body_str = request.body.decode("UTF-8")
         mydata = ast.literal_eval(body_str)
@@ -34,7 +31,7 @@ def alert(request):
 def get_binance_current_price(symbol="BTCUSDT"):
     url = f"https://fapi.binance.com/fapi/v1/ticker/24hr?symbol={symbol}"
     data = requests.get(url)
-    return json.loads(data.text)["lastPrice"]
+    return json.loads(data.text).get("lastPrice", 0)
 
 def get_client_ip(request):
     x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
