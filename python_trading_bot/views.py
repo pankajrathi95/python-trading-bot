@@ -2,7 +2,7 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from .models import ApiAlert
 import ast
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 import requests
 import json
@@ -11,15 +11,16 @@ import json
 def alert(request):
     if (request.method == "POST"):
         body_str = request.body.decode("UTF-8")
+        print(body_str)
         mydata = ast.literal_eval(body_str)
         api_alert = ApiAlert()
         api_alert.alert_type = mydata["type"]
         api_alert.client_ip = get_client_ip(request)
-        api_alert.close_price = mydata["close_price"]
-        api_alert.low_price = mydata["low_price"]
-        api_alert.high_price = mydata["high_price"]
-        api_alert.open_price = mydata["open_price"]
-        time_utc = datetime.strptime(mydata["time"], '%Y-%m-%dT%H:%M:%S%z')
+        api_alert.close_price = mydata.get("close_price", 0)
+        api_alert.low_price = mydata.get("low_price", 0)
+        api_alert.high_price = mydata.get("high_price", 0)
+        api_alert.open_price = mydata.get("open_price", 0)
+        time_utc = datetime.now()
         api_alert.time = time_utc.astimezone(ZoneInfo('Asia/Kolkata'))
         api_alert.current_price = get_binance_current_price()
         api_alert.save()
@@ -31,6 +32,8 @@ def alert(request):
 def get_binance_current_price(symbol="BTCUSDT"):
     url = f"https://fapi.binance.com/fapi/v1/ticker/24hr?symbol={symbol}"
     data = requests.get(url)
+    print(data)
+    print(data.text)
     return json.loads(data.text).get("lastPrice", 0)
 
 def get_client_ip(request):

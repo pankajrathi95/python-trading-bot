@@ -27,7 +27,7 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['*']
 
-CSRF_TRUSTED_ORIGINS = ['https://pythonbotbypankaj.azurewebsites.net']
+CSRF_TRUSTED_ORIGINS = ['https://pythonbotbypankaj.azurewebsites.net', 'https://tradingbotpankaj.azurewebsites.net']
 # Application definition
 
 INSTALLED_APPS = [
