@@ -13,26 +13,28 @@ plot(longer, color = yellow, title = '200')
 
 /* 
 https://pythonbotbypankaj.azurewebsites.net/api/alert
+
 {
+    "type": "SHORT",
     "close_price": {{close}},
-    "open_price": {{open}},
     "high_price": {{high}},
     "low_price": {{low}},
-    "time": "{{timenow}}",
-    "type": "SHORT"
-}
-{
-    "close_price": {{close}},
-    "open_price": {{open}},
-    "high_price": {{high}},
-    "low_price": {{low}},
-    "time": "{{timenow}}",
-    "type": "LONG"
+    "open_price": {{open}}
 }
 
+{
+    "type": "LONG",
+    "close_price": {{close}},
+    "high_price": {{high}},
+    "low_price": {{low}},
+    "open_price": {{open}}
+}
 
 archygupta22@gmail.com / Archy@1996
 */
 
 
 
+UT BOT Alert setting 
+Buy - length - 80, fastLength - 27, slowLength - 50, ATR Period - 300
+Sell - length - 80, fastLength - 27, slowLength - 50, ATR Period - 1
