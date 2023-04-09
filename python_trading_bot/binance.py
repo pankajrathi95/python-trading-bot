@@ -27,12 +27,21 @@ class Binance:
             quantity=quantity)
         return order
 
-    def take_profit(self, stop_price):
+    def take_profit_for_long(self, stop_price, quantity):
         order = self.client.futures_create_order(
             symbol=self.symbol,
             side=SIDE_SELL,
             type=FUTURE_ORDER_TYPE_TAKE_PROFIT_MARKET,
-            quantity=0.002,
+            quantity=quantity,
+            stopPrice= stop_price)
+        return order
+    
+    def take_profit_for_short(self, stop_price, quantity):
+        order = self.client.futures_create_order(
+            symbol=self.symbol,
+            side=SIDE_BUY,
+            type=FUTURE_ORDER_TYPE_TAKE_PROFIT_MARKET,
+            quantity=quantity,
             stopPrice= stop_price)
         return order
     
@@ -53,6 +62,19 @@ class Binance:
             quantity=quantity,
             stopPrice= stop_price)
         return order
+
+    def get_current_balance(self, symbol):
+        balances = self.client.futures_account_balance()
+        print(balances)
+        for balance in balances:
+            if balance['asset'] == symbol:
+                print(balance)
+                return round(float(balance['balance']), 2)
+
+    def get_current_price(self):
+        ticker = self.client.futures_symbol_ticker(symbol=self.symbol)
+        price = ticker.get('price', 0)
+        return price
 
     def close_all_positions(self):
         self.client.futures_cancel_all_open_orders(symbol=self.symbol)
