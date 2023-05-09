@@ -21,11 +21,16 @@ def alert(request):
         api_alert.alert_type = mydata["type"]
         api_address = get_client_ip(request)
 
+        close_price = str(round(float(mydata.get("close_price", 0)), 2))
+        low_price = str(round(float(mydata.get("low_price", 0)), 2))
+        high_price = str(round(float(mydata.get("high_price", 0)), 2))
+        open_price = str(round(float(mydata.get("open_price", 0)), 2))
+
         api_alert.client_ip = api_address
-        api_alert.close_price = mydata.get("close_price", 0)
-        api_alert.low_price = mydata.get("low_price", 0)
-        api_alert.high_price = mydata.get("high_price", 0)
-        api_alert.open_price = mydata.get("open_price", 0)
+        api_alert.close_price = close_price
+        api_alert.low_price = low_price
+        api_alert.high_price = high_price
+        api_alert.open_price = open_price
         time_utc = datetime.now()
         api_alert.time = time_utc.astimezone(ZoneInfo('Asia/Kolkata'))
 
@@ -39,11 +44,16 @@ def alert(request):
             print("[ERROR] - Request coming from an unknown IP")
             return HttpResponse(status=500)
     
-        quantity_to_order = round((binance.get_current_balance(symbol='BUSD') * 0.2 * leverage) / float(price_now), 3)
+        # We would get the current balance and take 20% of it as every trade but the problem is when it triggers for the second
+        # time and there is already open position then the next order placed with be less than our 20% as the open 
+        # positions have to be closed then calculate current balance and then trade so for now I'm commenting the below code
+        # and adding a hardcoded value like 20 or 25. In near future we would implement this.
+        # quantity_to_order = round((binance.get_current_balance(symbol='BUSD') * 0.2 * leverage) / float(price_now), 3)
+        quantity_to_order = round((20 * leverage) / float(price_now), 3)
         if mydata.get("type") == "LONG":
-            long_order(binance, mydata.get("low_price"), quantity_to_order, price_now)
+            long_order(binance, low_price, quantity_to_order, price_now)
         else:
-            short_order(binance, mydata.get("high_price"), quantity_to_order, price_now)
+            short_order(binance, high_price, quantity_to_order, price_now)
 
         api_alert.save()
         return HttpResponse(status=204)
