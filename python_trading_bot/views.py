@@ -21,10 +21,10 @@ def alert(request):
         api_alert.alert_type = mydata["type"]
         api_address = get_client_ip(request)
 
-        close_price = str(round(float(mydata.get("close_price", 0)), 2))
-        low_price = str(round(float(mydata.get("low_price", 0)), 2))
-        high_price = str(round(float(mydata.get("high_price", 0)), 2))
-        open_price = str(round(float(mydata.get("open_price", 0)), 2))
+        close_price = str(round(float(mydata.get("close_price", 0)), 1))
+        low_price = str(round(float(mydata.get("low_price", 0)), 1))
+        high_price = str(round(float(mydata.get("high_price", 0)), 1))
+        open_price = str(round(float(mydata.get("open_price", 0)), 1))
 
         api_alert.client_ip = api_address
         api_alert.close_price = close_price
@@ -78,7 +78,7 @@ def long_order(binance, stop_loss_price, quantity_to_order, current_price):
     print(stop_loss_perc)
     if abs(stop_loss_perc) * 100 > 2:
         return
-    take_profit_price = round(float(current_price) + (float(current_price) * abs(stop_loss_perc * 2)), 2)
+    take_profit_price = round(float(current_price) + (float(current_price) * abs(stop_loss_perc * 2)), 1)
     binance.close_all_positions()
     print(binance.buy_order(quantity_to_order))
     stop_loss_quantity = round(quantity_to_order / 2, 3)
@@ -93,7 +93,7 @@ def short_order(binance, stop_loss_price, quantity_to_order, current_price):
     if abs(stop_loss_perc) * 100 > 2:
         return
     
-    take_profit_price = round(float(current_price) - (float(current_price) * abs(stop_loss_perc * 2)), 2)
+    take_profit_price = round(float(current_price) - (float(current_price) * abs(stop_loss_perc * 2)), 1)
     binance.close_all_positions()
     print(binance.sell_order(quantity_to_order))
     stop_loss_quantity = round(quantity_to_order / 2, 3)
