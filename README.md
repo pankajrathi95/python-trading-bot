@@ -12,3 +12,4 @@ python3 manage.py runserver
 TRUNCATE <table_name> RESTART IDENTITY;
 
 ALTER SEQUENCE <table_name>_id_seq RESTART WITH 1000;
+
