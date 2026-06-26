@@ -2,6 +2,10 @@
 
 Automated futures trading bot that receives **TradingView webhook alerts** and executes **LONG / SHORT** orders on **Binance Futures** via a Django API.
 
+## Documentation
+
+- **[Project map & multi-cloud setup](docs/PROJECT_MAP_AND_CLOUD_SETUP.md)** — what each file/folder does, plus deploy on any cloud (VM, PaaS, Kubernetes, GitHub Actions CD).
+
 ## Overview
 
 | Component | Description |
