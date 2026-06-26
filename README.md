@@ -2,6 +2,10 @@
 
 Automated futures trading bot that receives **TradingView webhook alerts** and executes **LONG / SHORT** orders on **Binance Futures** via a Django API.
 
+## Documentation
+
+- **[Project map & multi-cloud setup](docs/PROJECT_MAP_AND_CLOUD_SETUP.md)** — what each file/folder does, plus deploy on any cloud (VM, PaaS, Kubernetes, GitHub Actions CD).
+
 ## Overview
 
 | Component | Description |
@@ -10,7 +14,7 @@ Automated futures trading bot that receives **TradingView webhook alerts** and e
 | **Binance integration** | Market orders, stop-loss, and take-profit via `python-binance` |
 | **TradingView** | Pine scripts (UT Bot, EMA) send `POST` alerts to `/api/alert` |
 | **Database** | Stores `ApiAlert` and `Order` records (PostgreSQL in production) |
-| **Deploy** | Azure App Service (`SCM_DO_BUILD_DURING_DEPLOYMENT=true`) |
+| **Deploy** | Docker + GitHub Actions (GHCR); Azure App Service still supported |
 
 ### Flow
 
@@ -36,6 +40,8 @@ Django==6.0.6
 requests==2.34.2
 psycopg2-binary==2.9.12
 python-binance==1.0.37
+gunicorn==23.0.0
+whitenoise==6.9.0
 ```
 
 ## Setup (local)
@@ -134,7 +140,15 @@ Configured in [`python_trading_bot/views.py`](python_trading_bot/views.py) and [
 python-trading-bot/
 ├── manage.py
 ├── requirements.txt
-├── .deployment                 # Azure build flag
+├── Dockerfile                  # Multi-stage production image
+├── docker-compose.yml          # App + PostgreSQL
+├── .env.example                # Container / compose env template
+├── .dockerignore
+├── .deployment                 # Azure build flag (legacy)
+├── .github/workflows/
+│   ├── ci.yml                  # Validate + build image + artifacts
+│   └── cd.yml                  # Push to GHCR + optional SSH deploy
+├── scripts/entrypoint.sh       # migrate / collectstatic / gunicorn
 ├── tradingview.txt             # Pine / alert notes
 ├── ut_bot_pine_script/         # UT Bot buy/sell Pine scripts
 ├── static/                     # Admin & static assets
@@ -147,6 +161,81 @@ python-trading-bot/
     ├── admin.py
     └── migrations/
 ```
+
+## Docker (local)
+
+```bash
+# Build image
+docker build -t python-trading-bot:local .
+
+# Run with SQLite (no DB_USER) — good for smoke tests
+docker run --rm -p 8000:8000 \
+  -e DJANGO_SECRET_KEY=dev-secret \
+  -e DJANGO_DEBUG=false \
+  python-trading-bot:local
+
+# Full stack: app + PostgreSQL
+cp .env.example .env   # edit secrets
+docker compose up -d --build
+```
+
+App listens on port **8000**. Health check hits `/admin/login/`.
+
+Export a portable image artifact (same pattern CI uses):
+
+```bash
+mkdir -p dist
+docker save python-trading-bot:local | gzip > dist/python-trading-bot-local.tar.gz
+shasum -a 256 dist/python-trading-bot-local.tar.gz > dist/python-trading-bot-local.tar.gz.sha256
+# Load later: gunzip -c dist/python-trading-bot-local.tar.gz | docker load
+```
+
+## CI / CD (GitHub Actions)
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| **CI** (`.github/workflows/ci.yml`) | PRs + pushes to `main` / feature branches | `manage.py check`, migrate, `collectstatic`; builds Docker image; smoke-tests container; uploads **staticfiles** + **image tar.gz + sha256** artifacts |
+| **CD** (`.github/workflows/cd.yml`) | Push to `main`, version tags `v*.*.*`, or manual dispatch | Builds & pushes multi-tag image to **GHCR** (`ghcr.io/<owner>/python-trading-bot`); uploads release artifacts; on tags creates a GitHub Release; optional **SSH deploy** if secrets are set |
+
+### Image registry
+
+Published images (after CD runs on `main`):
+
+```text
+ghcr.io/pankajrathi95/python-trading-bot:latest
+ghcr.io/pankajrathi95/python-trading-bot:sha-<shortsha>
+```
+
+Pull (package may need to be public, or use a PAT with `read:packages`):
+
+```bash
+echo $CR_PAT | docker login ghcr.io -u USERNAME --password-stdin
+docker pull ghcr.io/pankajrathi95/python-trading-bot:latest
+export IMAGE_NAME=ghcr.io/pankajrathi95/python-trading-bot:latest
+docker compose up -d
+```
+
+### Optional remote deploy secrets
+
+Set these repository secrets to enable the CD **SSH deploy** step:
+
+| Secret | Purpose |
+|---|---|
+| `DEPLOY_HOST` | Target VM / VPS hostname |
+| `DEPLOY_USER` | SSH user |
+| `DEPLOY_SSH_KEY` | Private key |
+| `DEPLOY_PORT` | SSH port (default 22) |
+| `DJANGO_SECRET_KEY` | Django secret |
+| `DB_NAME` / `DB_USER` / `DB_PASS` / `DB_SERVER` / `DB_PORT` | Postgres |
+| `DJANGO_ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` | Host / CSRF |
+| `BINANCE_API_KEY` / `BINANCE_API_SECRET` | Exchange credentials |
+| `APP_PORT` | Published host port (default 8000) |
+
+Without `DEPLOY_HOST`, CD still **builds, pushes to GHCR, and attaches artifacts**; the job summary prints run instructions.
+
+### GitHub Environments
+
+CD uses the `production` environment (or `staging` via workflow dispatch). Create the environment under **Settings → Environments** if you want protection rules / reviewers.
 
 ## Models
 
@@ -165,7 +254,16 @@ Typical UT Bot alert settings (from notes):
 - **Buy:** length 80, fastLength 27, slowLength 50, ATR Period 300  
 - **Sell:** length 80, fastLength 27, slowLength 50, ATR Period 1  
 
-## Deployment (Azure)
+## Deployment
+
+### Preferred: Docker on any host
+
+1. CD pushes `ghcr.io/pankajrathi95/python-trading-bot` (or use a local `docker build`).
+2. On the host: `docker compose up -d` with `.env` from `.env.example`.
+3. Or set `DEPLOY_*` secrets so CD SSHs and pulls the new image automatically.
+4. Point TradingView webhooks at `https://<your-host>/api/alert`.
+
+### Legacy: Azure App Service
 
 `.deployment` enables build during deploy:
 
@@ -176,8 +274,8 @@ SCM_DO_BUILD_DURING_DEPLOYMENT=true
 
 1. Connect this GitHub repo to Azure App Service (or deploy via zip/CLI).
 2. Set Python runtime and install `requirements.txt` on deploy.
-3. Configure `DATABASES` / secrets in App Settings (preferred over hardcoding).
-4. Ensure `CSRF_TRUSTED_ORIGINS` in `settings.py` includes your Azure hostname(s).
+3. Configure DB / secrets in App Settings (preferred over hardcoding).
+4. Ensure `CSRF_TRUSTED_ORIGINS` includes your Azure hostname(s) (env `CSRF_TRUSTED_ORIGINS` or defaults in settings).
 5. Point TradingView webhooks at `https://<app>.azurewebsites.net/api/alert`.
 
 Existing hostnames referenced in settings include:
