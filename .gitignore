@@ -1,2 +1,11 @@
 __pycache__
 .venv
+venv
+.env
+data/
+staticfiles/
+*.sqlite3
+*.tar
+*.tar.gz
+dist/
+.DS_Store

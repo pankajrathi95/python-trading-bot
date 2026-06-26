@@ -1,0 +1,33 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.py[cod]
+*$py.class
+*.so
+.Python
+.env
+.env.*
+!.env.example
+.DS_Store
+.vscode
+.idea
+*.md
+!README.md
+long alert.png
+short alert.png
+ut_bot_pine_script
+tradingview.txt
+.deployment
+*.tar
+*.tar.gz
+dist
+build
+.coverage
+htmlcov
+.pytest_cache
+.mypy_cache
+.ruff_cache
+staticfiles
+data
