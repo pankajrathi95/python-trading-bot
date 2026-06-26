@@ -1,0 +1,280 @@
+name: CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Deployment environment name
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - staging
+      image_tag:
+        description: Optional explicit image tag to deploy (defaults to git SHA)
+        required: false
+        type: string
+      deploy_host:
+        description: Override SSH deploy host (optional; falls back to DEPLOY_HOST secret)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+  attestations: write
+  id-token: write
+
+concurrency:
+  group: cd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    name: Build & push image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=ref,event=branch
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: true
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Record primary image reference
+        id: image
+        run: |
+          set -euo pipefail
+          PRIMARY="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${GITHUB_SHA::7}"
+          echo "image=${PRIMARY}" >> "$GITHUB_OUTPUT"
+          echo "Primary image: ${PRIMARY}"
+          echo "Digest: ${{ steps.build.outputs.digest }}"
+
+      - name: Export image artifact (tar.gz)
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          PRIMARY="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${GITHUB_SHA::7}"
+          docker pull "$PRIMARY"
+          docker save "$PRIMARY" | gzip > "dist/python-trading-bot-${GITHUB_SHA}.tar.gz"
+          sha256sum "dist/python-trading-bot-${GITHUB_SHA}.tar.gz" | tee "dist/python-trading-bot-${GITHUB_SHA}.tar.gz.sha256"
+          {
+            echo "image=${PRIMARY}"
+            echo "digest=${{ steps.build.outputs.digest }}"
+            echo "sha=${GITHUB_SHA}"
+            echo "ref=${GITHUB_REF}"
+          } > dist/image-metadata.txt
+          ls -lh dist/
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-image-${{ github.sha }}
+          path: |
+            dist/python-trading-bot-${{ github.sha }}.tar.gz
+            dist/python-trading-bot-${{ github.sha }}.tar.gz.sha256
+            dist/image-metadata.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/python-trading-bot-${{ github.sha }}.tar.gz
+            dist/python-trading-bot-${{ github.sha }}.tar.gz.sha256
+            dist/image-metadata.txt
+          generate_release_notes: true
+
+  deploy:
+    name: Deploy container
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: ${{ github.event.inputs.environment || 'production' }}
+    env:
+      DEPLOY_HOST_SECRET: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DJANGO_SECRET_KEY: ${{ secrets.DJANGO_SECRET_KEY }}
+      DJANGO_DEBUG: ${{ secrets.DJANGO_DEBUG }}
+      DJANGO_ALLOWED_HOSTS: ${{ secrets.DJANGO_ALLOWED_HOSTS }}
+      CSRF_TRUSTED_ORIGINS: ${{ secrets.CSRF_TRUSTED_ORIGINS }}
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASS: ${{ secrets.DB_PASS }}
+      DB_SERVER: ${{ secrets.DB_SERVER }}
+      DB_PORT: ${{ secrets.DB_PORT }}
+      BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}
+      BINANCE_API_SECRET: ${{ secrets.BINANCE_API_SECRET }}
+      APP_PORT: ${{ secrets.APP_PORT }}
+    steps:
+      - name: Checkout (compose + deploy scripts)
+        uses: actions/checkout@v4
+
+      - name: Resolve image tag
+        id: deploy_image
+        run: |
+          set -euo pipefail
+          INPUT_TAG="${{ github.event.inputs.image_tag }}"
+          if [ -n "${INPUT_TAG}" ]; then
+            IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${INPUT_TAG}"
+          else
+            IMAGE="${{ needs.build-and-push.outputs.image }}"
+          fi
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "Deploying image: ${IMAGE}"
+
+      - name: Resolve deploy host
+        id: host
+        run: |
+          set -euo pipefail
+          INPUT_HOST="${{ github.event.inputs.deploy_host }}"
+          HOST="${INPUT_HOST:-$DEPLOY_HOST_SECRET}"
+          echo "host=${HOST}" >> "$GITHUB_OUTPUT"
+          if [ -n "${HOST}" ]; then
+            echo "remote=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "remote=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy via SSH (remote host)
+        if: steps.host.outputs.remote == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOY_IMAGE: ${{ steps.deploy_image.outputs.image }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ steps.host.outputs.host }}
+          username: ${{ env.DEPLOY_USER }}
+          key: ${{ env.DEPLOY_SSH_KEY }}
+          port: ${{ env.DEPLOY_PORT || 22 }}
+          envs: DEPLOY_IMAGE,GHCR_USER,GHCR_TOKEN,DJANGO_SECRET_KEY,DJANGO_DEBUG,DJANGO_ALLOWED_HOSTS,CSRF_TRUSTED_ORIGINS,DB_NAME,DB_USER,DB_PASS,DB_SERVER,DB_PORT,BINANCE_API_KEY,BINANCE_API_SECRET,APP_PORT
+          script: |
+            set -euo pipefail
+            APP_DIR="${HOME}/python-trading-bot"
+            mkdir -p "$APP_DIR"
+            cd "$APP_DIR"
+
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker pull "$DEPLOY_IMAGE"
+
+            cat > .env <<ENVEOF
+            IMAGE_NAME=${DEPLOY_IMAGE}
+            DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY:-change-me-in-production}
+            DJANGO_DEBUG=${DJANGO_DEBUG:-false}
+            DJANGO_ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS:-*}
+            CSRF_TRUSTED_ORIGINS=${CSRF_TRUSTED_ORIGINS:-}
+            DB_NAME=${DB_NAME:-tradebot}
+            DB_USER=${DB_USER:-}
+            DB_PASS=${DB_PASS:-}
+            DB_SERVER=${DB_SERVER:-db}
+            DB_PORT=${DB_PORT:-5432}
+            BINANCE_API_KEY=${BINANCE_API_KEY:-}
+            BINANCE_API_SECRET=${BINANCE_API_SECRET:-}
+            APP_PORT=${APP_PORT:-8000}
+            ENVEOF
+
+            if [ -f docker-compose.yml ]; then
+              IMAGE_NAME="$DEPLOY_IMAGE" docker compose pull app || true
+              IMAGE_NAME="$DEPLOY_IMAGE" docker compose up -d --remove-orphans
+            else
+              docker network inspect trading-bot >/dev/null 2>&1 || docker network create trading-bot
+              docker rm -f python-trading-bot || true
+              docker run -d --name python-trading-bot --restart unless-stopped \
+                --network trading-bot \
+                -p "${APP_PORT:-8000}:8000" \
+                --env-file .env \
+                "$DEPLOY_IMAGE"
+            fi
+
+            docker image prune -f
+            docker ps --filter name=python-trading-bot --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+
+      - name: Publish deployment summary
+        run: |
+          set -euo pipefail
+          IMAGE="${{ steps.deploy_image.outputs.image }}"
+          REMOTE="${{ steps.host.outputs.remote }}"
+          {
+            echo "## Deployment"
+            echo ""
+            if [ "$REMOTE" = "true" ]; then
+              echo "Remote SSH deploy completed for host \`${{ steps.host.outputs.host }}\`."
+            else
+              echo "No \`DEPLOY_HOST\` secret (or workflow input) configured — image published only."
+            fi
+            echo ""
+            echo "### Image"
+            echo ""
+            echo "\`\`\`"
+            echo "${IMAGE}"
+            echo "\`\`\`"
+            echo ""
+            echo "### Run with Docker Compose"
+            echo ""
+            echo "\`\`\`bash"
+            echo "echo \$CR_PAT | docker login ghcr.io -u USERNAME --password-stdin"
+            echo "export IMAGE_NAME=${IMAGE}"
+            echo "docker compose up -d"
+            echo "\`\`\`"
+            echo ""
+            echo "### Run single container (SQLite if DB_USER unset)"
+            echo ""
+            echo "\`\`\`bash"
+            echo "docker run -d --name python-trading-bot -p 8000:8000 \\"
+            echo "  -e DJANGO_SECRET_KEY=change-me \\"
+            echo "  -e DJANGO_DEBUG=false \\"
+            echo "  ${IMAGE}"
+            echo "\`\`\`"
+            echo ""
+            echo "Artifacts (image tar + checksum + metadata) are attached to this workflow run."
+            echo "Optional remote deploy secrets: \`DEPLOY_HOST\`, \`DEPLOY_USER\`, \`DEPLOY_SSH_KEY\`, \`DEPLOY_PORT\`,"
+            echo "plus \`DJANGO_SECRET_KEY\`, DB_*, and Binance secrets."
+          } >> "$GITHUB_STEP_SUMMARY"
